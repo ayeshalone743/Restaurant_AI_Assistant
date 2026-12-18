@@ -1,0 +1,126 @@
+
+import ollama
+from groq import Groq
+from google import genai
+
+from config import GROQ_API_KEY, GEMINI_API_KEY
+
+
+# Local Qwen model from Ollama
+QWEN_MODEL = "hf.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF:Q4_K_M"
+
+SYSTEM_PROMPT = """
+You are a helpful and professional Restaurant AI Assistant.
+
+You help users with:
+- Restaurant orders
+- Menu prices
+- Inventory management
+- Bill generation
+- Sales reports
+
+Never invent restaurant prices, inventory quantities,
+or order records. If restaurant data is unavailable,
+ask the user for the required information.
+"""
+
+
+def ask_groq(model, messages):
+    client = Groq(api_key=GROQ_API_KEY)
+
+    conversation = [
+        {"role": "system", "content": SYSTEM_PROMPT}
+    ] + messages
+
+    response = client.chat.completions.create(
+        model=model,
+        messages=conversation,
+        temperature=0.5,
+        max_tokens=1000
+    )
+
+    return response.choices[0].message.content
+
+
+def ask_gemini(model, messages):
+    client = genai.Client(api_key=GEMINI_API_KEY)
+
+    conversation = []
+
+    for message in messages:
+        role = (
+            "model"
+            if message["role"] == "assistant"
+            else "user"
+        )
+
+        conversation.append({
+            "role": role,
+            "parts": [{"text": message["content"]}]
+        })
+
+    response = client.models.generate_content(
+        model=model,
+        contents=conversation,
+        config={
+            "system_instruction": SYSTEM_PROMPT,
+            "temperature": 0.5,
+            "max_output_tokens": 1000
+        }
+    )
+
+    return response.text
+
+
+def ask_qwen(messages):
+    conversation = [
+        {"role": "system", "content": SYSTEM_PROMPT}
+    ] + messages
+
+    response = ollama.chat(
+        model=QWEN_MODEL,
+        messages=conversation
+    )
+
+    return response["message"]["content"]
+def generate_response(provider, models, messages):
+
+    errors = []
+
+    if provider == "Auto (Groq → Gemini → Qwen)":
+        providers = ["Groq", "Gemini", "Qwen"]
+    else:
+        providers = [provider]
+
+    for current_provider in providers:
+        try:
+            if current_provider == "Groq":
+                if not GROQ_API_KEY:
+                    raise ValueError("Groq API key is missing.")
+
+                answer = ask_groq(
+                    models.get("Groq"),
+                    messages
+                )
+
+            elif current_provider == "Gemini":
+                if not GEMINI_API_KEY:
+                    raise ValueError("Gemini API key is missing.")
+
+                answer = ask_gemini(
+                    models.get("Gemini"),
+                    messages
+                )
+
+            elif current_provider == "Qwen":
+                answer = ask_qwen(messages)
+
+            if answer and answer.strip():
+                return answer, current_provider, errors
+
+            errors.append(f"{current_provider}: Empty response.")
+
+        except Exception as error:
+            errors.append(f"{current_provider}: {str(error)}")
+
+    return None, None, errors
