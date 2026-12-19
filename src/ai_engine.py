@@ -68,6 +68,9 @@ def ask_groq(model, messages):
 # GEMINI AI
 # ----------------------------------
 
+import time
+
+
 def ask_gemini(model, messages):
 
     if not GEMINI_API_KEY:
@@ -78,7 +81,6 @@ def ask_gemini(model, messages):
     conversation = []
 
     for message in messages:
-
         role = (
             "model"
             if message["role"] == "assistant"
@@ -90,17 +92,31 @@ def ask_gemini(model, messages):
             "parts": [{"text": message["content"]}]
         })
 
-    response = client.models.generate_content(
-        model=model,
-        contents=conversation,
-        config={
-            "system_instruction": SYSTEM_PROMPT,
-            "max_output_tokens": 1000
-        }
-    )
+    for attempt in range(3):
+        try:
+            response = client.models.generate_content(
+                model=model,
+                contents=conversation,
+                config={
+                    "system_instruction": SYSTEM_PROMPT,
+                    "max_output_tokens": 1000
+                }
+            )
 
-    if not response.text:
-        raise ValueError("Gemini returned an empty response.")
+            if not response.text:
+                raise ValueError("Gemini returned an empty response.")
+
+            return response.text
+
+        except Exception as error:
+            error_message = str(error)
+
+            if "503" in error_message and attempt < 2:
+                time.sleep(2 ** (attempt + 1))
+                continue
+
+            raise
+
 
     return response.text
 
