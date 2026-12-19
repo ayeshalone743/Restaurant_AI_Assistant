@@ -2,15 +2,12 @@
 import streamlit as st
 
 from config import GROQ_API_KEY, GEMINI_API_KEY
+from src.ai_engine import generate_response
 
-st.write("Groq key detected:", bool(GROQ_API_KEY))
-st.write("Gemini key detected:", bool(GEMINI_API_KEY))
-from src.ai_engine import (
-    generate_response,
-    ask_groq,
-    ask_gemini
-)
 
+# ----------------------------------
+# PAGE SETTINGS
+# ----------------------------------
 
 st.set_page_config(
     page_title="Restaurant AI Assistant",
@@ -22,53 +19,26 @@ st.title("🍽️ Restaurant AI Assistant")
 st.caption("Your intelligent restaurant management assistant")
 
 
-# Conversation history
+# ----------------------------------
+# AI MODEL SETTINGS
+# ----------------------------------
+
+GROQ_MODEL = "openai/gpt-oss-120b"
+GEMINI_MODEL = "gemini-3.8-flash"
+
+
+# ----------------------------------
+# SESSION STATE
+# ----------------------------------
+
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
 
-# Model lists
-@st.cache_resource
-def get_groq_client_models():
-    if not GROQ_API_KEY:
-        return []
+# ----------------------------------
+# SIDEBAR
+# ----------------------------------
 
-    try:
-        from groq import Groq
-        client = Groq(api_key=GROQ_API_KEY)
-        return sorted([
-            m.id for m in client.models.list().data
-            if not any(x in m.id.lower()
-                       for x in ["whisper", "guard", "embedding", "speech", "tts"])
-        ])@st.cache_resource
-def get_groq_client_models():
-    return ["llama-3.3-70b-versatile"]
-
-
-@st.cache_resource
-def get_gemini_client_models():
-    return ["gemini-2.5-flash"]
-
-    try:
-        from google import genai
-        client = genai.Client(api_key=GEMINI_API_KEY)
-        available = []
-
-        for model in client.models.list():
-            name = model.name.replace("models/", "")
-            if "embedding" not in name.lower():
-                available.append(name)
-
-        return sorted(set(available))
-    except Exception:
-        return []
-
-
-groq_models = get_groq_client_models()
-gemini_models = get_gemini_client_models()
-
-
-# Sidebar
 with st.sidebar:
 
     st.header("⚙️ Settings")
@@ -76,93 +46,125 @@ with st.sidebar:
     provider = st.selectbox(
         "Select AI Provider",
         [
-            providers = ["Groq", "Gemini"]
+            "Auto (Groq → Gemini)",
             "Groq",
-            "Gemini",
-            "Qwen"
+            "Gemini"
         ]
     )
-
-    if st.button("🗑️ Clear Conversation", use_container_width=True):
-        st.session_state.messages = []
-        st.rerun()
 
     st.divider()
 
     st.subheader("Connection Status")
 
-    st.write("🟢 Groq configured" if GROQ_API_KEY else "🔴 Groq key missing")
-    st.write("🟢 Gemini configured" if GEMINI_API_KEY else "🔴 Gemini key missing")
-    st.write("🟢 Qwen local model configured")
+    st.write(
+        "🟢 Groq configured"
+        if GROQ_API_KEY
+        else "🔴 Groq key missing"
+    )
 
-    st.caption("Qwen requires Ollama to be running.")
+    st.write(
+        "🟢 Gemini configured"
+        if GEMINI_API_KEY
+        else "🔴 Gemini key missing"
+    )
+
+    st.divider()
+
+    if st.button(
+        "🗑️ Clear Conversation",
+        use_container_width=True
+    ):
+        st.session_state.messages = []
+        st.rerun()
+
+    st.caption("Powered by Groq and Google Gemini")
 
 
-# Model selection
+# ----------------------------------
+# MODEL SELECTION
+# ----------------------------------
+
 st.subheader("Choose your model")
 
-selected_models = {}
+selected_models = {
+    "Groq": GROQ_MODEL,
+    "Gemini": GEMINI_MODEL
+}
 
 if provider == "Groq":
-    if groq_models:
-        selected_models["Groq"] = st.selectbox("Groq model", groq_models)
-    else:
-        st.warning("No Groq models available.")
+    st.info(f"Selected Groq model: {GROQ_MODEL}")
 
 elif provider == "Gemini":
-    if gemini_models:
-        selected_models["Gemini"] = st.selectbox("Gemini model", gemini_models)
-    else:
-        st.warning("No Gemini models available.")
-
-elif provider == "Qwen":
-    st.info("Local Qwen model: hf.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF:Q4_K_M")
+    st.info(f"Selected Gemini model: {GEMINI_MODEL}")
 
 else:
-    st.info("Automatic fallback: Groq → Gemini → Qwen")
-
-    if groq_models:
-        selected_models["Groq"] = groq_models[0]
-
-    if gemini_models:
-        selected_models["Gemini"] = gemini_models[0]
+    st.info("Automatic fallback: Groq → Gemini")
 
 
-# Display conversation
+# ----------------------------------
+# DISPLAY CONVERSATION
+# ----------------------------------
+
 for message in st.session_state.messages:
+
     with st.chat_message(message["role"]):
         st.markdown(message["content"])
 
 
-# User input
+# ----------------------------------
+# USER INPUT
+# ----------------------------------
+
 st.divider()
 
 prompt = st.text_area(
     "Write your message",
-    placeholder="Ask me anything...",
+    placeholder="Ask me anything about restaurant orders, menu, inventory or bills...",
     height=100,
     key="user_prompt"
 )
 
-if st.button("Send Message ➤", type="primary", use_container_width=True):
+
+# ----------------------------------
+# SEND MESSAGE
+# ----------------------------------
+
+if st.button(
+    "Send Message ➤",
+    type="primary",
+    use_container_width=True
+):
 
     if not prompt.strip():
+
         st.warning("Please enter a message.")
 
     else:
+
         history = st.session_state.messages.copy()
 
         request_messages = history + [
-            {"role": "user", "content": prompt}
+            {
+                "role": "user",
+                "content": prompt
+            }
         ]
 
         with st.spinner("AI is thinking..."):
 
-            answer, successful_provider, errors = generate_response(
-                provider,
-                selected_models,
-                request_messages
-            )
+            try:
+
+                answer, successful_provider, errors = generate_response(
+                    provider,
+                    selected_models,
+                    request_messages
+                )
+
+            except Exception as error:
+
+                answer = None
+                successful_provider = None
+                errors = [str(error)]
 
         if answer:
 
@@ -176,11 +178,15 @@ if st.button("Send Message ➤", type="primary", use_container_width=True):
                 "content": answer
             })
 
-            st.toast(f"Response generated using {successful_provider}")
+            st.toast(
+                f"Response generated using {successful_provider}"
+            )
+
             st.rerun()
 
         else:
-            st.error("All selected AI providers failed.")
+
+            st.error("AI providers could not generate a response.")
 
             for error in errors:
                 st.warning(error)
