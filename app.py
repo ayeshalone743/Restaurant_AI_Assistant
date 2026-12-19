@@ -40,15 +40,14 @@ def get_groq_client_models():
             m.id for m in client.models.list().data
             if not any(x in m.id.lower()
                        for x in ["whisper", "guard", "embedding", "speech", "tts"])
-        ])
-    except Exception:
-        return ["llama-3.3-70b-versatile"]
+        ])@st.cache_resource
+def get_groq_client_models():
+    return ["llama-3.3-70b-versatile"]
 
 
 @st.cache_resource
 def get_gemini_client_models():
-    if not GEMINI_API_KEY:
-        return ["gemini-2.5-flash"]]
+    return ["gemini-2.5-flash"]
 
     try:
         from google import genai
