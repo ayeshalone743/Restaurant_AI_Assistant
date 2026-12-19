@@ -42,13 +42,13 @@ def get_groq_client_models():
                        for x in ["whisper", "guard", "embedding", "speech", "tts"])
         ])
     except Exception:
-        return []
+        return ["llama-3.3-70b-versatile"]
 
 
 @st.cache_resource
 def get_gemini_client_models():
     if not GEMINI_API_KEY:
-        return []
+        return ["gemini-2.5-flash"]]
 
     try:
         from google import genai
@@ -77,7 +77,7 @@ with st.sidebar:
     provider = st.selectbox(
         "Select AI Provider",
         [
-            "Auto (Groq → Gemini → Qwen)",
+            providers = ["Groq", "Gemini"]
             "Groq",
             "Gemini",
             "Qwen"
