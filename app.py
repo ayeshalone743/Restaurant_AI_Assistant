@@ -1,7 +1,8 @@
 
 import streamlit as st
 
-from config import GROQ_API_KEY, GEMINI_API_KEY
+from config import GROQ_API_KEY, GEMINI_API_KEYst.write("Groq key detected:", bool(GROQ_API_KEY))
+st.write("Gemini key detected:", bool(GEMINI_API_KEY))
 from src.ai_engine import (
     generate_response,
     ask_groq,
